@@ -9,7 +9,7 @@ Xinhu Zheng · Meng Yang · Gang Hua
 
 [![Paper](https://img.shields.io/badge/Paper-arXiv-b31b1b)](https://arxiv.org/abs/2605.21131)
 [![Project Page](https://img.shields.io/badge/Project-Page-2563eb)](https://omega-hkustgz.github.io/projects/unit/)
-[![Hugging Face Demo](https://img.shields.io/badge/Hugging%20Face-Demo-ffcc4d)](https://enceladush-unit.hf.space/)
+[![Hugging Face Demo](https://img.shields.io/badge/Hugging%20Face-Demo-ffcc4d)](https://huggingface.co/spaces/EnceladusH/UniT)
 
 [Usage](#usage) · [Input](#input) · [Output](#output) · [Visualization](#visualization)
 
