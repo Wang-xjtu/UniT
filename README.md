@@ -24,6 +24,7 @@ Xinhu Zheng · Meng Yang · Gang Hua
 
 ## News
 
+- **2026-11-30:** [VGGT-Long-style framework integration](LONG.md) released.
 - **2026-11-18:** Inference code and pretrained weights released.
 - **2026-05-21:** Paper, project page, and Hugging Face demo released.
 
