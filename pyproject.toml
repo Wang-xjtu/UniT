@@ -21,6 +21,12 @@ demo = [
 ]
 sky = ["onnxruntime==1.23.1", "opencv-python==4.12.0.88"]
 postprocess = ["evo>=1.30,<2"]
+long = [
+    "trimesh==4.7.0",
+    "faiss-cpu>=1.10,<2",
+    "pypose>=0.9,<0.10",
+    "scipy>=1.14,<2",
+]
 
 [project.urls]
 Repository = "https://github.com/Wang-xjtu/UniT"
@@ -31,7 +37,7 @@ requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-license-files = ["LICENSE.txt", "THIRD_PARTY_NOTICES.md", "licenses/Apache-2.0.txt"]
+license-files = ["LICENSE.txt", "THIRD_PARTY_NOTICES.md", "licenses/Apache-2.0.txt", "licenses/VGGT-Long.txt", "licenses/SALAD-GPL-3.0.txt", "licenses/OpenGlue-MIT.txt"]
 
 [tool.setuptools.packages.find]
 where = ["."]
