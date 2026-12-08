@@ -54,30 +54,60 @@ class Trainer:
     """
 
     def __init__(
-        self, *, data, model, logging, checkpoint, initialization, max_epochs: int,
-        output_dir: str, mode: str = "train", device: str = "cuda",
-        seed_value: int = 42, val_epoch_freq: int = 1, distributed=None, cuda=None,
-        limit_train_batches: int | None = None, limit_val_batches: int | None = None,
-        optim=None, loss=None, accum_steps: int = 1, **kwargs: Any,
+        self,
+        *,
+        data,
+        model,
+        logging,
+        checkpoint,
+        initialization,
+        max_epochs: int,
+        output_dir: str,
+        mode: str = "train",
+        device: str = "cuda",
+        seed_value: int = 42,
+        val_epoch_freq: int = 1,
+        distributed=None,
+        cuda=None,
+        limit_train_batches: int | None = None,
+        limit_val_batches: int | None = None,
+        optim=None,
+        loss=None,
+        accum_steps: int = 1,
+        **kwargs: Any,
     ) -> None:
         if mode not in {"train", "val"}:
             raise ValueError("mode must be 'train' or 'val'")
         if max_epochs < 1 or accum_steps < 1 or val_epoch_freq < 1:
             raise ValueError("max_epochs, accum_steps and val_epoch_freq must be positive")
-        for name, limit in (("limit_train_batches", limit_train_batches),
-                            ("limit_val_batches", limit_val_batches)):
-            if limit is not None and (isinstance(limit, bool) or not isinstance(limit, int) or limit < 1):
+        for name, limit in (
+            ("limit_train_batches", limit_train_batches),
+            ("limit_val_batches", limit_val_batches),
+        ):
+            if limit is not None and (
+                isinstance(limit, bool) or not isinstance(limit, int) or limit < 1
+            ):
                 raise ValueError(f"{name} must be a positive integer or null")
-        self.data_conf, self.model_conf, self.loss_conf = data, model, loss
-        self.logging_conf, self.checkpoint_conf = logging, checkpoint
-        self.optim_conf, self.initialization_conf = optim, initialization
+        self.data_conf = data
+        self.model_conf = model
+        self.loss_conf = loss
+        self.logging_conf = logging
+        self.checkpoint_conf = checkpoint
+        self.optim_conf = optim
+        self.initialization_conf = initialization
         self.output_dir = Path(output_dir).expanduser().resolve()
-        self.max_epochs, self.accum_steps = max_epochs, accum_steps
-        self.mode, self.seed_value = mode, seed_value
+        self.max_epochs = max_epochs
+        self.accum_steps = accum_steps
+        self.mode = mode
+        self.seed_value = seed_value
         self.val_epoch_freq = val_epoch_freq
-        self.limit_train_batches, self.limit_val_batches = limit_train_batches, limit_val_batches
-        self.start_time, self.ckpt_time_elapsed = time.time(), 0.0
-        self.epoch, self.where, self.optimizer_steps = 0, 0.0, 0
+        self.limit_train_batches = limit_train_batches
+        self.limit_val_batches = limit_val_batches
+        self.start_time = time.time()
+        self.ckpt_time_elapsed = 0.0
+        self.epoch = 0
+        self.where = 0.0
+        self.optimizer_steps = 0
         self.steps = {"train": 0, "val": 0}
         self.tb_writer = None
 
@@ -104,34 +134,39 @@ class Trainer:
             self.device = torch.device("cpu")
         else:
             raise ValueError("device must be 'cuda' or 'cpu'")
-        self._setup_distributed(distributed, cuda)
-        self._prepare_output_directory()
-        setup_logging(
-            __name__, output_dir=self.logging_conf.log_dir, rank=self.rank,
-            log_level_primary=self.logging_conf.log_level_primary,
-            log_level_secondary=self.logging_conf.log_level_secondary,
-            all_ranks=self.logging_conf.all_ranks,
-        )
-        set_seeds(seed_value, max_epochs, self.distributed_rank)
-        self._setup_components()
-        self._setup_dataloaders()
-        self.model.to(self.device)
-        self.time_elapsed_meter = DurationMeter("Time Elapsed", self.device, ":.4f")
-        self.optims = construct_optimizers(self.model, self.optim_conf)
-        if self.resume_path is not None:
-            self._load_resuming_checkpoint(self.resume_path)
-        ddp_options = dict(
-            find_unused_parameters=distributed.find_unused_parameters,
-            gradient_as_bucket_view=distributed.gradient_as_bucket_view,
-            bucket_cap_mb=distributed.bucket_cap_mb,
-            broadcast_buffers=distributed.broadcast_buffers,
-        )
-        self.model = nn.parallel.DistributedDataParallel(
-            self.model,
-            device_ids=[self.local_rank] if self.device.type == "cuda" else None,
-            **ddp_options,
-        )
-        dist.barrier()
+        try:
+            self._setup_distributed(distributed, cuda)
+            self._prepare_output_directory()
+            setup_logging(
+                output_dir=self.logging_conf.log_dir,
+                rank=self.rank,
+                log_level_primary=self.logging_conf.log_level_primary,
+                log_level_secondary=self.logging_conf.log_level_secondary,
+                all_ranks=self.logging_conf.all_ranks,
+            )
+            set_seeds(seed_value, max_epochs, self.distributed_rank)
+            self._setup_components()
+            self._setup_dataloaders()
+            self.model.to(self.device)
+            self.time_elapsed_meter = DurationMeter("Time Elapsed", self.device, ":.4f")
+            self.optims = construct_optimizers(self.model, self.optim_conf)
+            if self.resume_path is not None:
+                self._load_resuming_checkpoint(self.resume_path)
+            self.model = nn.parallel.DistributedDataParallel(
+                self.model,
+                device_ids=[self.local_rank] if self.device.type == "cuda" else None,
+                find_unused_parameters=distributed.find_unused_parameters,
+                gradient_as_bucket_view=distributed.gradient_as_bucket_view,
+                bucket_cap_mb=distributed.bucket_cap_mb,
+                broadcast_buffers=distributed.broadcast_buffers,
+            )
+            dist.barrier()
+        except BaseException:
+            # A failed constructor never reaches the launcher's close() call.
+            # Cleanup must not replace the original initialization error.
+            with contextlib.suppress(Exception):
+                self.close()
+            raise
 
     def _setup_distributed(self, configuration, cuda_configuration) -> None:
         if self.device.type == "cuda" and cuda_configuration is not None:
@@ -141,7 +176,10 @@ class Trainer:
             torch.backends.cudnn.allow_tf32 = cuda_configuration.allow_tf32
         if not dist.is_initialized():
             backend = "gloo" if self.device.type == "cpu" else configuration.backend
-            options = dict(backend=backend, timeout=timedelta(minutes=configuration.timeout_mins))
+            options = dict(
+                backend=backend,
+                timeout=timedelta(minutes=configuration.timeout_mins),
+            )
             if "WORLD_SIZE" not in os.environ:
                 # A direct launch uses a local rendezvous; torchrun supplies env://.
                 with NamedTemporaryFile(prefix="unit-training-rendezvous-", delete=False) as handle:
@@ -159,13 +197,19 @@ class Trainer:
             try:
                 if self.output_dir.exists() and not self.output_dir.is_dir():
                     raise ValueError(f"Output path is not a directory: {self.output_dir}")
-                if self.resume_path is None and self.output_dir.exists() and any(self.output_dir.iterdir()):
+                if (
+                    self.resume_path is None
+                    and self.output_dir.exists()
+                    and any(self.output_dir.iterdir())
+                ):
                     raise ValueError(
                         f"Output directory is not empty: {self.output_dir}. Choose a new output_dir "
                         "or explicitly set checkpoint.resume_checkpoint_path."
                     )
-                for name, value in (("logging.log_dir", self.logging_conf.log_dir),
-                                    ("checkpoint.save_dir", self.checkpoint_conf.save_dir)):
+                for name, value in (
+                    ("logging.log_dir", self.logging_conf.log_dir),
+                    ("checkpoint.save_dir", self.checkpoint_conf.save_dir),
+                ):
                     path = Path(value).expanduser().resolve()
                     if path != self.output_dir and self.output_dir not in path.parents:
                         raise ValueError(f"{name} must be inside output_dir")
@@ -180,10 +224,16 @@ class Trainer:
     def _setup_components(self) -> None:
         self.model = instantiate(self.model_conf, _recursive_=False)
         if self.resume_path is None:
-            initialize_model(self.model, self.initialization_conf.source, self.initialization_conf.checkpoint)
+            initialize_model(
+                self.model,
+                self.initialization_conf.source,
+                self.initialization_conf.checkpoint,
+            )
         self.loss = instantiate(self.loss_conf, _recursive_=False)
         self.gradient_clipper = instantiate(self.optim_conf.gradient_clip)
-        self.scaler = torch.GradScaler(device=self.device.type, enabled=self.optim_conf.amp.enabled)
+        self.scaler = torch.GradScaler(
+            device=self.device.type, enabled=self.optim_conf.amp.enabled
+        )
         if self.optim_conf.get("frozen_module_names"):
             freeze_modules(self.model, patterns=self.optim_conf.frozen_module_names)
         self.tb_writer = instantiate(self.logging_conf.tensorboard_writer, _recursive_=False)
@@ -211,11 +261,15 @@ class Trainer:
             optimizer.optimizer.load_state_dict(state)
         self.epoch = checkpoint["prev_epoch"] + 1
         self.steps = dict(checkpoint["steps"])
-        self.optimizer_steps = checkpoint.get("optimizer_steps", self.steps["train"] // self.accum_steps)
+        self.optimizer_steps = checkpoint.get(
+            "optimizer_steps", self.steps["train"] // self.accum_steps
+        )
         self.ckpt_time_elapsed = checkpoint.get("time_elapsed", 0.0)
         if self.optim_conf.amp.enabled and "scaler" in checkpoint:
             self.scaler.load_state_dict(checkpoint["scaler"])
-        logging.info("Resumed epoch %d after %d optimizer updates", self.epoch, self.optimizer_steps)
+        logging.info(
+            "Resumed epoch %d after %d optimizer updates", self.epoch, self.optimizer_steps
+        )
 
     def save_checkpoint(self, epoch: int, checkpoint_names: Sequence[str] | None = None) -> None:
         if checkpoint_names is None:
@@ -231,21 +285,28 @@ class Trainer:
         )
         if self.optim_conf.amp.enabled:
             content["scaler"] = self.scaler.state_dict()
-        model = self.model.module if isinstance(self.model, nn.parallel.DistributedDataParallel) else self.model
-        saver = DDPCheckpointSaver(self.checkpoint_conf.save_dir, checkpoint_names, self.rank, epoch)
+        model = (
+            self.model.module
+            if isinstance(self.model, nn.parallel.DistributedDataParallel)
+            else self.model
+        )
+        saver = DDPCheckpointSaver(
+            self.checkpoint_conf.save_dir, checkpoint_names, self.rank
+        )
         saver.save_checkpoint(model=model, **content)
 
     def run(self) -> None:
-        try:
-            if self.mode == "train":
-                self.run_train()
-            self.run_val()
-        finally:
-            self.close()
+        """Execute training and validation; the launcher closes owned resources."""
+        if self.mode == "train":
+            self.run_train()
+        self.run_val()
 
     def close(self) -> None:
+        """Release the logger once, including after partial initialization."""
         if self.tb_writer is not None:
-            self.tb_writer.close()
+            writer = self.tb_writer
+            self.tb_writer = None
+            writer.close()
 
     def run_train(self) -> None:
         while self.epoch < self.max_epochs:
@@ -284,8 +345,11 @@ class Trainer:
         batch_time = AverageMeter("Batch Time", self.device, ":.4f")
         data_time = AverageMeter("Data Time", self.device, ":.4f")
         memory = AverageMeter("Mem (GB)", self.device, ":.4f")
-        progress = ProgressMeter(limit, [batch_time, data_time, memory, self.time_elapsed_meter, *losses.values()],
-                                 real_meters={}, prefix=f"{phase.title()} Epoch: [{self.epoch}]")
+        progress = ProgressMeter(
+            limit,
+            [batch_time, data_time, memory, self.time_elapsed_meter, *losses.values()],
+            prefix=f"{phase.title()} Epoch: [{self.epoch}]",
+        )
         return losses, batch_time, data_time, memory, progress
 
     @staticmethod
@@ -360,7 +424,11 @@ class Trainer:
             with torch.autocast(device_type=self.device.type, enabled=False):
                 batch = self._process_batch(batch)
             batch = copy_data_to_device(batch, self.device, non_blocking=True)
-            with torch.autocast(device_type=self.device.type, enabled=self.optim_conf.amp.enabled, dtype=self.amp_dtype):
+            with torch.autocast(
+                device_type=self.device.type,
+                enabled=self.optim_conf.amp.enabled,
+                dtype=self.amp_dtype,
+            ):
                 self._step(batch, self.model, "val", losses)
             batch_time.update(time.time() - end)
             end = time.time()
@@ -377,14 +445,17 @@ class Trainer:
             synchronize = index == len(batches) - 1
             context = contextlib.nullcontext() if synchronize else self.model.no_sync()
             with context:
-                with torch.autocast(device_type=self.device.type, enabled=self.optim_conf.amp.enabled, dtype=self.amp_dtype):
+                with torch.autocast(
+                    device_type=self.device.type,
+                    enabled=self.optim_conf.amp.enabled,
+                    dtype=self.amp_dtype,
+                ):
                     loss_dict = self._step(batch, self.model, phase, loss_meters)
                 loss = loss_dict["loss_objective"]
                 if not math.isfinite(loss.item()):
                     raise FloatingPointError(f"Non-finite {phase} loss: {loss.item()}")
                 loss = loss / len(batches)
                 self.scaler.scale(loss).backward()
-                loss_meters[f"Loss/{phase}_loss_objective"].update(loss.item(), batch["images"].shape[0])
 
     def _process_batch(self, batch: Mapping) -> Mapping:
         batch["extrinsics"], batch["wor_points"] = transform_extrinsics_and_points_batch(
@@ -422,7 +493,11 @@ class Trainer:
         for optimizer_index, optimizer in enumerate(self.optims):
             for group_index, group in enumerate(optimizer.optimizer.param_groups):
                 for option in optimizer.schedulers[group_index]:
-                    self.tb_writer.log(f"Optim/{optimizer_index}_{group_index}/{option}", group[option], self.steps["train"])
+                    self.tb_writer.log(
+                        f"Optim/{optimizer_index}_{group_index}/{option}",
+                        group[option],
+                        self.steps["train"],
+                    )
         self.tb_writer.log("Optim/where", self.where, self.steps["train"])
 
     @torch.no_grad()
@@ -441,7 +516,10 @@ class Trainer:
         scene_name = batch["seq_name"][0].replace("/", "_")
         directory = Path(configuration.log_dir) / "visuals" / phase / f"{step}_{scene_name}"
         directory.mkdir(parents=True, exist_ok=True)
-        pure_colors = {"wor_points": [0.121, 0.466, 0.705], "world_points": [0.839, 0.153, 0.157]}
+        pure_colors = {
+            "wor_points": [0.121, 0.466, 0.705],
+            "world_points": [0.839, 0.153, 0.157],
+        }
         combined_points, combined_colors = [], []
         for name in names:
             points = batch[name][:1, :frames][mask].float().cpu().numpy()
@@ -450,7 +528,10 @@ class Trainer:
             combined_points.append(points)
             color = np.asarray(pure_colors[name]) * 255
             combined_colors.append(np.tile(color.astype(np.uint8), (len(points), 1)))
-        trimesh.PointCloud(vertices=np.concatenate(combined_points), colors=np.concatenate(combined_colors)).export(directory / "pure_points.ply")
+        trimesh.PointCloud(
+            vertices=np.concatenate(combined_points),
+            colors=np.concatenate(combined_colors),
+        ).export(directory / "pure_points.ply")
 
 
 def chunk_batch_for_accum_steps(batch: Mapping, accum_steps: int) -> list[Mapping]:

@@ -37,7 +37,7 @@ data:
         gau_blur: false
     dataset:
       _target_: training.data.composed_dataset.ComposedDataset
-      # len_train sets each dataset's probability in the 658,700-sample mixture.
+      # len_train sets each dataset's relative sampling weight.
       dataset_configs:
         - _target_: training.data.datasets.vkitti.VKittiDataset
           split: train

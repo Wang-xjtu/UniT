@@ -41,7 +41,6 @@ def get_image_augmentation(
         "p": 0.9,
     }
 
-    # Handle color jitter
     if color_jitter is not None:
         # Merge with defaults for missing keys
         effective_jitter = {**default_jitter, **color_jitter}
@@ -83,9 +82,7 @@ def sample_lidar(
     """Sample a projected lidar-like pattern with random beam density and orientation."""
     height, width = shape
 
-    # ---------------------------
     # Randomize vertical beams and horizontal sampling density.
-    # ---------------------------
     pitch_max = np.random.uniform(0.32, 0.38)
     pitch_min = np.random.uniform(-0.28, -0.22)
     L = np.random.randint(num_lines[0], num_lines[1])
@@ -102,18 +99,14 @@ def sample_lidar(
 
     pitch_grid, yaw_grid = np.meshgrid(pitch, yaw)
 
-    # ---------------------------
     # Construct spherical ray directions.
-    # ---------------------------
     y = np.sin(pitch_grid)
     x = np.cos(pitch_grid) * np.sin(yaw_grid)
     z = np.sqrt(np.clip(1.0 - x**2 - y**2, 1e-6, 1.0))
 
     points_3D = np.stack([x, y, z], axis=0).reshape(3, -1)
 
-    # ---------------------------
     # Apply small sensor-orientation perturbations.
-    # ---------------------------
     roll = np.random.normal(scale=0.02)
     tilt = np.random.normal(scale=0.02)
 
@@ -128,9 +121,7 @@ def sample_lidar(
     R = Rz @ Rx
     points_3D = R @ points_3D
 
-    # ---------------------------
     # Project the sampled directions into the image.
-    # ---------------------------
     pts_2D = intrinsics @ points_3D
     pts_2D[:2] /= pts_2D[2:] + 1e-8
     pts_2D = np.round(pts_2D[:2]).astype(int)
@@ -204,10 +195,8 @@ def sample_grid(
     y_coords = np.clip(np.round(i_coords * scale).astype(int), 0, H - 1)
     x_coords = np.clip(np.round(j_coords * scale).astype(int), 0, W - 1)
 
-    # Initialize the observation mask.
     sample_mask = np.zeros((H, W), dtype=np.uint8)
 
-    # Mark the mapped pixels as observed.
     sample_mask[y_coords, x_coords] = 1.0
 
     return sample_mask.astype(np.float32)

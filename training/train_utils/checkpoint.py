@@ -80,12 +80,15 @@ def load_training_checkpoint(checkpoint: str | Path) -> Mapping[str, Any]:
 class DDPCheckpointSaver:
     """Write model and optimizer state from the primary distributed rank."""
 
-    def __init__(self, checkpoint_folder: str | Path, checkpoint_names: Sequence[str],
-                 rank: int, epoch: int) -> None:
+    def __init__(
+        self,
+        checkpoint_folder: str | Path,
+        checkpoint_names: Sequence[str],
+        rank: int,
+    ) -> None:
         self.checkpoint_folder = Path(checkpoint_folder)
         self.checkpoint_names = checkpoint_names
         self.rank = rank
-        self.epoch = epoch
 
     def save_checkpoint(self, model: nn.Module, **training_state: Any) -> None:
         if self.rank != 0:

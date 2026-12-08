@@ -266,10 +266,11 @@ def visualize_scene(
     preflight_optional_features(save_ply=save_ply, mask_sky=mask_sky, skyseg_path=skyseg_path)
 
     if save_ply or mask_sky:
-        protected_paths = list(image_paths or [])
-        if image_folder is not None:
-            protected_paths.append(str(Path(image_folder) / "_input_frame_"))
-        ensure_output_path(output_dir, protected_paths)
+        ensure_output_path(
+            output_dir,
+            image_paths or [],
+            protected_roots=[image_folder] if image_folder is not None else [],
+        )
         run_dir = create_output_dir(output_dir, prefix="viser")
         if mask_sky:
             mask_dir = run_dir / "sky_masks"

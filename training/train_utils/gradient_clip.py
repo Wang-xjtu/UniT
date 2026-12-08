@@ -41,7 +41,7 @@ class GradientClipper:
         Set up gradient clipping by finding all parameters that should be clipped
         based on module names and validating that all parameters are covered.
 
-        This should be called once at the beginning of training.
+        The trainer calls this at the start of each training epoch.
 
         Args:
             model: The model to set up gradient clipping for

@@ -4,23 +4,19 @@
 # This source code is licensed under the license found in the
 # LICENSE.txt file in the root directory of this source tree.
 
-import torch
-import torch.nn as nn
-import os
+"""Training metrics, nested batch transfer, seeding, and parameter summaries."""
+
+import logging
 import math
 import random
-import numpy as np
-from typing import Union, Optional
-import logging
-from iopath.common.file_io import g_pathmgr
-import torch.distributed as dist
-from pathlib import Path
-from typing import Dict, Iterable, List
-
-
 from collections import defaultdict
 from dataclasses import fields, is_dataclass
-from typing import Any, Mapping, Protocol, runtime_checkable
+from pathlib import Path
+from typing import Any, Iterable, Mapping, Optional, Protocol, runtime_checkable
+
+import numpy as np
+import torch
+import torch.distributed as dist
 
 
 def check_and_fix_inf_nan(input_tensor, loss_name="default", hard_max=None):
@@ -85,24 +81,14 @@ def human_readable_time(time_seconds):
 
 
 class ProgressMeter:
-    def __init__(self, num_batches, meters, real_meters, prefix=""):
+    def __init__(self, num_batches, meters, prefix=""):
         self.batch_fmtstr = self._get_batch_fmtstr(num_batches)
         self.meters = meters
-        self.real_meters = real_meters
         self.prefix = prefix
 
     def display(self, batch):
         entries = [self.prefix + self.batch_fmtstr.format(batch)]
         entries += [str(meter) for meter in self.meters]
-        entries += [
-            " | ".join(
-                [
-                    f"{os.path.join(name, subname)}: {val:.4f}"
-                    for subname, val in meter.compute().items()
-                ]
-            )
-            for name, meter in self.real_meters.items()
-        ]
         logging.info(" | ".join(entries))
 
     def _get_batch_fmtstr(self, num_batches):
@@ -183,34 +169,13 @@ def copy_data_to_device(data, device: torch.device, *args: Any, **kwargs: Any):
     return data
 
 
-def safe_makedirs(path: str):
-    if not path:
-        logging.warning(
-            "safe_makedirs called with an empty path. No operation performed."
-        )
-        return False
-
-    try:
-        os.makedirs(path, exist_ok=True)
-        return True
-    except OSError as e:
-        logging.error(f"Failed to create directory '{path}'. Reason: {e}")
-        raise
-    except Exception as e:
-        # Catch any other unexpected errors.
-        logging.error(
-            f"An unexpected error occurred while creating directory '{path}'. Reason: {e}"
-        )
-        raise
-
-
 def set_seeds(seed_value, max_epochs, dist_rank):
     """
     Set the python random, numpy and torch seed for each gpu. Also set the CUDA
     seeds when CUDA is available. Data workers receive their own epoch/rank seeds.
     """
     seed_value = (seed_value + dist_rank) * max_epochs
-    logging.info("Worker seed: %d", seed_value)
+    logging.info("Training seed: %d", seed_value)
     random.seed(seed_value)
     np.random.seed(seed_value)
     torch.manual_seed(seed_value)
@@ -276,10 +241,7 @@ class AverageMeter:
         return self.avg
 
 
-#################
-
-
-_UNITS = ("", " K", " M", " B", " T")  # U+202F = thin-space for nicer look
+_UNITS = ("", " K", " M", " B", " T")
 
 
 def pretty_int(n: int) -> str:
@@ -294,23 +256,16 @@ def pretty_int(n: int) -> str:
 
 
 def model_summary(model: torch.nn.Module, *, log_file=None, prefix: str = "") -> None:
-    """
-    Print / save a compact parameter summary.
+    """Print counts and optionally save the model and trainable/frozen parameter lists.
 
-    Args
-    ----
-    model      : The PyTorch nn.Module to inspect.
-    log_file   : Optional path – if given, the full `str(model)` and per-parameter
-                 lists are written there (three separate *.txt files).
-    prefix     : Optional string printed at the beginning of every log line
-                 (handy when several models share the same stdout).
+    Only rank zero writes. Detailed files are placed beside ``log_file``.
     """
     if get_rank():  # only rank-0 prints
         return
 
-    # --- counts -------------------------------------------------------------
-    trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
-    total = sum(p.numel() for p in model.parameters())
+    named = dict(model.named_parameters())
+    trainable = sum(p.numel() for p in named.values() if p.requires_grad)
+    total = sum(p.numel() for p in named.values())
     frozen = total - trainable
 
     print(prefix + "=" * 60)
@@ -320,23 +275,19 @@ def model_summary(model: torch.nn.Module, *, log_file=None, prefix: str = "") ->
     print(prefix + f"  frozen   : {pretty_int(frozen)}")
     print(prefix + "=" * 60)
 
-    # --- optional file dump -------------------------------------------------
     if log_file is None:
         return
 
     log_file = Path(log_file)
     log_file.write_text(str(model))  # full architecture
 
-    # two extra detailed lists
     def _dump(names: Iterable[str], fname: str):
-        """Write a formatted per-parameter list to *log_file.with_name(fname)*."""
         with open(log_file.with_name(fname), "w") as f:
             for n in names:
-                p = dict(model.named_parameters())[n]
+                p = named[n]
                 shape = str(tuple(p.shape))
                 f.write(f"{n:<60s} {shape:<20} {p.numel()}\n")
 
-    named = dict(model.named_parameters())
     _dump([n for n, p in named.items() if p.requires_grad], "trainable.txt")
     _dump([n for n, p in named.items() if not p.requires_grad], "frozen.txt")
 

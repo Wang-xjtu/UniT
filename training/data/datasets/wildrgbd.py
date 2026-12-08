@@ -26,18 +26,12 @@ class WildRGBDDataset(BaseDataset):
         common_conf,
         split: str = "train",
         root_dir: str | None = None,
-        min_num_images: int = 24,
         len_train: int = 100000,
         len_test: int = 10000,
     ):
-        """
-        Args:
-            common_conf: Configuration object with common settings.
-            split (str): Dataset split, either 'train' or 'test'.
-            root_dir (str): Root of the prepared dataset.
-            min_num_images (int): Minimum number of images per sequence.
-            len_train (int): Sampling weight in the training mixture.
-            len_test (int): Length of the test dataset.
+        """Prepared rgb/depth/masks folders and metadata/*.npz cameras.
+
+        Depth PNGs store millimeters; camera files store camera-to-world poses.
         """
         super().__init__(common_conf=common_conf)
         if root_dir is None:
@@ -49,7 +43,6 @@ class WildRGBDDataset(BaseDataset):
         self.allow_duplicate_img = common_conf.allow_duplicate_img
 
         self.root_dir = root_dir
-        self.min_num_images = min_num_images
 
         if split == "train":
             self.len_train = len_train
@@ -65,6 +58,11 @@ class WildRGBDDataset(BaseDataset):
                 sequence_list = [line.strip() for line in f.readlines()]
         else:
             raise FileNotFoundError(f"Prepared sequence list not found: {txt_path}")
+
+        if not sequence_list or not any(sequence_list):
+            raise ValueError(
+                f"{type(self).__name__}: no prepared sequences found in {self.root_dir}"
+            )
 
         self.sequence_list = sequence_list
         self.sequence_list_len = len(self.sequence_list)
@@ -93,7 +91,13 @@ class WildRGBDDataset(BaseDataset):
         seq_dir = osp.join(self.root_dir, seq_name)
         image_names, num_images = get_metadata(seq_dir)
 
-        # data sampling
+        # Sample frame indices before drawing their causal group size.
+        if num_images < 1:
+            raise ValueError(
+                f"{type(self).__name__}: no prepared frames in sequence "
+                f"{seq_name!r} under {self.root_dir}"
+            )
+
         if ids is None:
             ids = np.random.choice(
                 num_images, img_per_seq, replace=self.allow_duplicate_img
@@ -109,7 +113,6 @@ class WildRGBDDataset(BaseDataset):
         wor_points = []
         point_masks = []
         ray2depth1s = []
-        original_sizes = []
 
         mask_bg = np.random.uniform(0.0, 1.0) < 0.5
         for image_idx in ids:
@@ -119,9 +122,13 @@ class WildRGBDDataset(BaseDataset):
             mask_filepath = osp.join(seq_dir, "masks", basename + ".png")
 
             image = read_image_cv2(image_filepath)
-            depth_map = cv2.imread(depth_filepath, cv2.IMREAD_UNCHANGED).astype(
-                np.float32
-            )
+            raw_depth = cv2.imread(depth_filepath, cv2.IMREAD_UNCHANGED)
+            if raw_depth is None:
+                raise ValueError(
+                    f"{type(self).__name__}: could not read depth image for "
+                    f"sequence {seq_name!r}, frame {image_idx} ({depth_filepath})"
+                )
+            depth_map = raw_depth.astype(np.float32)
             depth_map = depth_map / 1000.0
             depth_map = np.nan_to_num(depth_map, nan=0, posinf=0, neginf=0)
 
@@ -137,9 +144,12 @@ class WildRGBDDataset(BaseDataset):
                 if mask_map.mean() > 0.001:  # Use the foreground only when it covers at least 0.1%.
                     depth_map[~mask_map] = 0.0
 
-            assert (
-                image.shape[:2] == depth_map.shape
-            ), f"Image and depth shape mismatch: {image.shape[:2]} vs {depth_map.shape}"
+            if image.shape[:2] != depth_map.shape:
+                raise ValueError(
+                    f"{type(self).__name__}: RGB/depth shape mismatch in "
+                    f"sequence {seq_name!r}, frame {image_idx}: "
+                    f"{image.shape[:2]} vs {depth_map.shape} ({image_filepath})"
+                )
 
             original_size = np.array(image.shape[:2])
 
@@ -147,7 +157,7 @@ class WildRGBDDataset(BaseDataset):
             camera_filepath = osp.join(seq_dir, "metadata", basename + ".npz")
             camera_params = np.load(camera_filepath)
             pose = camera_params["camera_pose"].astype(np.float32)
-            # convert from camtoworld to camfromworld
+            # Convert the prepared camera-to-world pose to OpenCV world-to-camera.
             extri_opencv = closed_form_inverse_se3(pose[None])[0]
             extri_opencv = extri_opencv[:3]
 
@@ -180,10 +190,12 @@ class WildRGBDDataset(BaseDataset):
             ) = out
 
             if (image.shape[:2] != target_image_shape).any():
-                logging.error(
-                    f"Wrong shape for {seq_name}: expected {target_image_shape}, got {image.shape[:2]}"
+                raise ValueError(
+                    f"{type(self).__name__}: processed frame shape mismatch in "
+                    f"sequence {seq_name!r}, frame {image_idx}: expected "
+                    f"{tuple(target_image_shape)}, got {image.shape[:2]} "
+                    f"({image_filepath})"
                 )
-                continue
 
             images.append(image)
             cam_points.append(cam_coords_points)
@@ -191,21 +203,18 @@ class WildRGBDDataset(BaseDataset):
             wor_points.append(wor_coords_points)
             point_masks.append(point_mask)
             ray2depth1s.append(ray2depth1)
-            original_sizes.append(original_size)
 
         set_name = "wildrgbd"
         batch = {
             "seq_name": set_name + "_" + seq_name,
             "ids": ids,
             "group_num": group_num,
-            "frame_num": len(extrinsics),
             "images": images,
             "extrinsics": extrinsics,
             "cam_points": cam_points,
             "wor_points": wor_points,
             "point_masks": point_masks,
             "ray2depth1s": ray2depth1s,
-            "original_sizes": original_sizes,
             "is_synthetic": False,
         }
         return batch

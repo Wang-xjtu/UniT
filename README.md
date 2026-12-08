@@ -11,7 +11,7 @@ Xinhu Zheng · Meng Yang · Gang Hua
 [![Project Page](https://img.shields.io/badge/Project-Page-2563eb)](https://omega-hkustgz.github.io/projects/unit/)
 [![Hugging Face Demo](https://img.shields.io/badge/Hugging%20Face-Demo-ffcc4d)](https://huggingface.co/spaces/EnceladusH/UniT)
 
-[Usage](#usage) · [Input](#input) · [Output](#output) · [Visualization](#visualization) · [Long sequences](LONG.md) · [Training](TRAINING.md)
+[Usage](#usage) · [Input](#input) · [Output](#output) · [Visualization](#visualization) · [Long sequences](LONG.md) · [Training](#training)
 
 </div>
 
@@ -72,8 +72,6 @@ predictions = model.predict(inputs, group_size=2, queue_capacity=8)
 In cached modes, `queue_capacity` defaults to the number of input frames. Use a smaller value to cap the history, with enough room for a full group.
 
 For long-sequence reconstruction with overlapping chunks, see [UniT Long](LONG.md).
-
-For training and fine-tuning, see [Training UniT](TRAINING.md).
 
 ## Input
 
@@ -149,6 +147,10 @@ Drop `--stride 4` to use all 50 frames. To use your own sequence, pass `--images
 The viewer and PLY use an **80 m camera-z depth limit** by default. Set `--max-depth 0` or `max_depth=0` in Python to disable it. The confidence filter hides points below the selected percentile. `--conf-threshold` defaults to 25, and `init_conf_threshold` in Python defaults to 50. PLY export uses the initial filters, and the prediction tensors keep all points.
 
 Run `python demo_viser.py --help` for more options.
+
+## Training
+
+See [TRAINING.md](TRAINING.md) for data setup, training, fine-tuning, and resuming.
 
 ---
 

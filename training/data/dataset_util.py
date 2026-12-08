@@ -4,6 +4,7 @@
 # This source code is licensed under the license found in the
 # LICENSE.txt file in the root directory of this source tree.
 
+import logging
 import os
 
 os.environ["OPENCV_IO_ENABLE_OPENEXR"] = "1"
@@ -254,22 +255,7 @@ def rotate_90_degrees(
 
 
 def rotate_image_and_depth_rot90(image, depth_map, clockwise):
-    """
-    Rotates the given image and depth map by 90 degrees (clockwise or counterclockwise),
-    using a transpose+flip pattern.
-
-    Args:
-        image (np.ndarray):
-            Input image of shape (H, W, 3).
-        depth_map (np.ndarray or None):
-            Depth map of shape (H, W), or None if not available.
-        clockwise (bool):
-            If True, rotate 90 degrees clockwise; else 90 degrees counterclockwise.
-
-    Returns:
-        tuple:
-            (rotated_image, rotated_depth_map)
-    """
+    """Rotate RGB and depth with the same 90-degree transpose/flip."""
     rotated_depth_map = None
     if clockwise:
         rotated_image = np.transpose(image, (1, 0, 2))  # Transpose height and width
@@ -287,24 +273,7 @@ def rotate_image_and_depth_rot90(image, depth_map, clockwise):
 
 
 def adjust_extrinsic_matrix_rot90(extri_opencv, clockwise):
-    """
-    Adjusts the extrinsic matrix (3x4) for a 90-degree rotation of the image.
-
-    The rotation is in the image plane. This modifies the camera orientation
-    accordingly. The function applies either a clockwise or counterclockwise
-    90-degree rotation.
-
-    Args:
-        extri_opencv (np.ndarray):
-            Extrinsic matrix (3x4) in OpenCV convention.
-        clockwise (bool):
-            If True, rotate extrinsic for a 90-degree clockwise image rotation;
-            otherwise, counterclockwise.
-
-    Returns:
-        np.ndarray:
-            A new 3x4 extrinsic matrix after the rotation.
-    """
+    """Rotate the OpenCV camera axes by applying the same rotation to R and t."""
     R = extri_opencv[:, :3]
     t = extri_opencv[:, 3]
 
@@ -320,23 +289,7 @@ def adjust_extrinsic_matrix_rot90(extri_opencv, clockwise):
 
 
 def adjust_intrinsic_matrix_rot90(intri_opencv, image_width, image_height, clockwise):
-    """
-    Adjusts the intrinsic matrix (3x3) for a 90-degree rotation of the image in the image plane.
-
-    Args:
-        intri_opencv (np.ndarray):
-            Intrinsic matrix (3x3).
-        image_width (int):
-            Original width of the image.
-        image_height (int):
-            Original height of the image.
-        clockwise (bool):
-            If True, rotate 90 degrees clockwise; else 90 degrees counterclockwise.
-
-    Returns:
-        np.ndarray:
-            A new 3x3 intrinsic matrix after the rotation.
-    """
+    """Update focal lengths and principal point for a 90-degree pixel rotation."""
     fx, fy, cx, cy = (
         intri_opencv[0, 0],
         intri_opencv[1, 1],
@@ -361,98 +314,22 @@ def adjust_intrinsic_matrix_rot90(intri_opencv, image_width, image_height, clock
 
 
 def read_image_cv2(path: str, rgb: bool = True) -> np.ndarray:
-    """
-    Reads an image from disk using OpenCV, returning it as an RGB image array (H, W, 3).
+    """Read RGB [H, W, 3], retrying a failed decode once before reporting the path."""
+    if not os.path.isfile(path):
+        raise FileNotFoundError(f"Image file not found: {path}")
+    if os.path.getsize(path) == 0:
+        raise ValueError(f"Image file is empty: {path}")
 
-    Args:
-        path (str):
-            File path to the image.
-        rgb (bool):
-            If True, convert the image to RGB.
-            If False, leave the image in BGR/grayscale.
-
-    Returns:
-        np.ndarray or None:
-            A numpy array of shape (H, W, 3) if successful,
-            or None if the file does not exist or could not be read.
-    """
-    if not os.path.exists(path) or os.path.getsize(path) == 0:
-        print(f"File does not exist or is empty: {path}")
-        return None
-
-    img = cv2.imread(path)
-    if img is None:
-        print(f"Could not load image={path}. Retrying...")
-        img = cv2.imread(path)
-        if img is None:
-            print("Retry failed.")
-            return None
+    image = cv2.imread(path)
+    if image is None:
+        logging.warning("Could not decode image %s; retrying once", path)
+        image = cv2.imread(path)
+        if image is None:
+            raise ValueError(f"Could not decode image after retry: {path}")
 
     if rgb:
-        if len(img.shape) == 2:
-            img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
+        if len(image.shape) == 2:
+            image = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
         else:
-            img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
-
-    return img
-
-
-def read_depth(path: str, scale_adjustment=1.0) -> np.ndarray:
-    """
-    Reads a depth map from disk in either .exr or .png format. The .exr is loaded using OpenCV
-    with the environment variable OPENCV_IO_ENABLE_OPENEXR=1. The .png is assumed to be a 16-bit
-    PNG (converted from half float).
-
-    Args:
-        path (str):
-            File path to the depth image. Must end with .exr or .png.
-        scale_adjustment (float):
-            A multiplier for adjusting the loaded depth values (default=1.0).
-
-    Returns:
-        np.ndarray:
-            A float32 array (H, W) containing the loaded depth. Zeros or non-finite values
-            may indicate invalid regions.
-
-    Raises:
-        ValueError:
-            If the file extension is not supported.
-    """
-    if path.lower().endswith(".exr"):
-        # Ensure OPENCV_IO_ENABLE_OPENEXR is set to "1"
-        d = cv2.imread(path, cv2.IMREAD_ANYCOLOR | cv2.IMREAD_ANYDEPTH)[..., 0]
-        d[d > 1e9] = 0.0
-    elif path.lower().endswith(".png"):
-        d = load_16big_png_depth(path)
-    else:
-        raise ValueError(f'unsupported depth file name "{path}"')
-
-    d = d * scale_adjustment
-    d[~np.isfinite(d)] = 0.0
-
-    return d
-
-
-def load_16big_png_depth(depth_png: str) -> np.ndarray:
-    """
-    Loads a 16-bit PNG as a half-float depth map (H, W), returning a float32 NumPy array.
-
-    Implementation detail:
-      - PIL loads 16-bit data as 32-bit "I" mode.
-      - We reinterpret the bits as float16, then cast to float32.
-
-    Args:
-        depth_png (str):
-            File path to the 16-bit PNG.
-
-    Returns:
-        np.ndarray:
-            A float32 depth array of shape (H, W).
-    """
-    with Image.open(depth_png) as depth_pil:
-        depth = (
-            np.frombuffer(np.array(depth_pil, dtype=np.uint16), dtype=np.float16)
-            .astype(np.float32)
-            .reshape((depth_pil.size[1], depth_pil.size[0]))
-        )
-    return depth
+            image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+    return image

@@ -51,7 +51,6 @@ class DynamicTorchDataset(ABC):
         num_workers: int,
         shuffle: bool,
         pin_memory: bool,
-        drop_last: bool = True,
         collate_fn: Optional[Callable] = None,
         worker_init_fn: Optional[Callable] = None,
         persistent_workers: bool = False,
@@ -63,7 +62,6 @@ class DynamicTorchDataset(ABC):
         self.num_workers = num_workers
         self.shuffle = shuffle
         self.pin_memory = pin_memory
-        self.drop_last = drop_last
         self.collate_fn = collate_fn
         self.worker_init_fn = worker_init_fn
         self.persistent_workers = persistent_workers
@@ -128,9 +126,9 @@ class DynamicTorchDataset(ABC):
 
 
 class DynamicBatchSampler(Sampler):
-    """
-    A custom batch sampler that dynamically adjusts batch size, aspect ratio, and image number
-    for each sample. Batches within a sample share the same aspect ratio and image number.
+    """Sample a shared frame count/aspect ratio and fit sequences to the image budget.
+
+    All sequences in one batch have the same number of frames and pixel shape.
     """
 
     def __init__(
@@ -233,7 +231,7 @@ class DynamicBatchSampler(Sampler):
                     try:
                         item = next(
                             sampler_iterator
-                        )  # item is (idx, aspect_ratio, image_num)
+                        )  # item is (index, image_num, aspect_ratio)
                         current_batch.append(item)
                     except StopIteration:
                         break  # No more samples

@@ -198,14 +198,16 @@ class UniT(nn.Module, PyTorchModelHubMixin):
                 normalized ray_x/ray_y and camera-z depth in meters, not XYZ.
             extrinsics: World-to-camera observations [B, S, 3, 4]; zero matrices
                 represent missing pose observations.
-            group_size: Frames per causal group. Training accepts one size per
-                batch item; evaluation is grouped by the inference scheduler.
+            group_size: Frames per causal group during training. A positive
+                integer shares one size across the batch; an integer Tensor [B]
+                gives one size per batch item. Evaluation groups are scheduled
+                by the inference layer.
 
         Returns:
             Camera-space ``cam_points`` [B, S, H, W, 3], ``cam_points_conf``
             [B, S, H, W], and world-to-camera ``extrinsics`` [B, S, 3, 4].
-            First-camera coordinate normalization is performed by the inference
-            layer, not this forward method.
+            The caller (inference layer or training adapter) applies first-camera
+            coordinate normalization after this forward pass.
         """
         if len(images.shape) == 4:
             images = images.unsqueeze(0)

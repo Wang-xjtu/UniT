@@ -2,25 +2,85 @@
 
 Train or fine-tune the same `unit.UniT` model used for inference.
 
-[Getting started](#getting-started) · [Data](#data) · [Training settings](#training-settings) · [Checkpoints](#checkpoints)
+[Installation](#installation) · [Data](#data) · [Training](#training) · [Checkpoints](#checkpoints)
 
-## Getting started
+## Installation
 
 From the repository root, using Python 3.11:
 
 ```bash
 python -m pip install -e '.[train]'
-export UNIT_DATA_ROOT=/path/to/prepared_datasets
+```
 
+## Data
+
+The loaders expect **prepared datasets**. Download and preprocessing tools will be provided separately.
+
+Set the dataset root:
+
+```bash
+export UNIT_DATA_ROOT=/path/to/prepared_datasets
+```
+
+It should contain the directories configured in [datasets.yaml](training/config/datasets.yaml), for example:
+
+```text
+prepared_datasets/
+├── vkitti/
+├── processed_ARKitScenes/highres_raw/
+├── processed_Dynamic_replica/
+├── ...
+└── processed_midair/
+```
+
+The default dataset mixture follows the paper. Adjust paths or select your datasets in `training/config/datasets.yaml`. Each [loader](training/data/datasets) defines the expected files; training does not write to the data directories.
+
+### Coordinate convention
+
+Training uses the **OpenCV camera convention**. Each loader converts its source data as needed:
+
+| Quantity | Convention |
+| --- | --- |
+| Camera axes | x right, y down, z forward |
+| Depth | Camera-z depth in meters; zero marks invalid pixels |
+| Intrinsics | Pinhole camera matrix in RGB image pixels |
+| Extrinsics | `3×4` world-to-camera matrix; translation in meters |
+
+When adding a dataset, convert its units, camera axes, and pose direction in the loader before shared preprocessing. Resize, crop, and rotation must update the images and geometry together. Training then expresses poses and common-frame points relative to the first sampled camera without changing their metric scale.
+
+## Training
+
+Initialize from [VGGT](https://github.com/facebookresearch/vggt)'s pretrained weights:
+
+```bash
 torchrun --standalone --nproc_per_node=8 --module training.launch \
   --config train \
   initialization.checkpoint=/path/to/vggt.pt \
   output_dir=outputs/unit_train
 ```
 
-This initializes from [VGGT](https://github.com/facebookresearch/vggt)'s pretrained weights. Set `--nproc_per_node` to the number of GPUs on the machine, including `1` for a single GPU. Choose a new output directory for each fresh run.
+Set `--nproc_per_node` to the number of GPUs, including `1` for a single GPU. Choose a new output directory for each fresh run. VGGT initialization loads parameters with matching names and shapes; UniT-specific modules retain their initialization.
 
-For multi-node training, run the following on each node, with a different `NODE_RANK`:
+The defaults are in [train.yaml](training/config/train.yaml). Append `key=value` overrides to the command, such as `max_img_per_gpu=24 num_workers=4`.
+
+| Setting | Default |
+| --- | --- |
+| Image size | 518 pixels; aspect ratio sampled from 0.33 to 1.0 |
+| Sequence length | 12–24 frames, with random group sizes |
+| Per-GPU image budget | 48; batch size adapts to sequence length |
+| Image encoder | DINO, frozen |
+| Learning rate | `1e-5`; `1e-4` for new modules |
+| Schedule | 80,000 optimizer steps; 5% warmup, then cosine decay |
+| Precision and memory | BF16 and gradient checkpointing |
+| Gradient clipping | Norm 1.0 per model component |
+
+The full recipe uses **64 H100 GPUs**. Fewer GPUs are supported, but change the effective global batch size. To fit smaller GPUs, reduce `max_img_per_gpu` and, if needed, `img_nums` together: the image budget must fit at least one sequence.
+
+`accum_steps` splits each loaded batch into microbatches and must divide its batch size. Keep the default `1` for the dynamic recipe, where batch size changes with sequence length.
+
+### Multi-node training
+
+Run this on each node with `NODE_RANK` set to 0–7 and `MASTER_ADDR` set to the rank-zero node's address, reachable from all nodes:
 
 ```bash
 torchrun --nnodes=8 --nproc_per_node=8 --node_rank=$NODE_RANK \
@@ -32,59 +92,7 @@ torchrun --nnodes=8 --nproc_per_node=8 --node_rank=$NODE_RANK \
 
 All nodes must see the same data, initialization weights, and output directory.
 
-## Data
-
-The loaders expect **prepared datasets**, not downloaded archives. Dataset download and preprocessing tools will be provided separately.
-
-`UNIT_DATA_ROOT` contains the dataset directories configured in [datasets.yaml](training/config/datasets.yaml), for example:
-
-```text
-prepared_datasets/
-├── vkitti/
-├── processed_ARKitScenes/highres_raw/
-├── processed_Dynamic_replica/
-├── ...
-└── processed_midair/
-```
-
-Each dataset entry sets its loader, root directory, and `len_train` sampling weight. Adjust roots or select the datasets you have in `training/config/datasets.yaml`; the expected files are defined in the corresponding [loader](training/data/datasets). Data directories are read-only during training.
-
-The default mixture uses 21 datasets. Their `len_train` weights sum to **658,700** and determine the sampling probabilities. Frame selection also uses the sampled group size; it is independent of these mixture weights.
-
-## Training settings
-
-[train.yaml](training/config/train.yaml) contains the training recipe. Pass overrides after `--config train`, for example:
-
-```bash
-torchrun --standalone --nproc_per_node=8 --module training.launch \
-  --config train \
-  initialization.checkpoint=/path/to/vggt.pt \
-  output_dir=outputs/unit_train \
-  max_img_per_gpu=24 num_workers=4
-```
-
-| Setting | Default |
-| --- | --- |
-| Image size | 518 pixels; aspect ratio sampled from 0.33 to 1.0 |
-| Sequence length | 12–24 frames, with random group sizes |
-| Per-GPU image budget | 48; batch size adapts to sequence length |
-| Initialization | VGGT; DINO image encoder frozen |
-| Learning rate | `1e-5`; `1e-4` for new modules |
-| Schedule | 80,000 optimizer steps; 5% warmup, then cosine decay |
-| Precision and memory | BF16 and gradient checkpointing |
-| Gradient clipping | Norm 1.0 per model component |
-
-The full recipe uses **64 H100 GPUs**. Fewer GPUs are supported, but change the effective global batch size. To fit smaller GPUs, reduce `max_img_per_gpu` and, if needed, `img_nums` together: the image budget must fit at least one sequence.
-
-`accum_steps` splits each loaded batch into microbatches and must divide its batch size. Keep the default `1` for the dynamic recipe, where batch size changes with sequence length.
-
-For 10% of sequences, all geometric observations are dropped. For the rest, depth, intrinsics, and poses are each retained independently with 50% probability per frame.
-
 ## Checkpoints
-
-### Initialize from VGGT
-
-Use the default `initialization.source=vggt` and provide `initialization.checkpoint`. Only parameters with matching names and shapes are loaded; UniT-specific modules retain their initialization.
 
 ### Fine-tune UniT
 

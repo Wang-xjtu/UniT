@@ -11,9 +11,13 @@ from pathlib import Path
 import sys
 
 
-def setup_logging(name: str, output_dir: str | None = None, rank: int = 0,
-                  log_level_primary: str = "INFO", log_level_secondary: str = "WARNING",
-                  all_ranks: bool = False) -> None:
+def setup_logging(
+    output_dir: str | None = None,
+    rank: int = 0,
+    log_level_primary: str = "INFO",
+    log_level_secondary: str = "WARNING",
+    all_ranks: bool = False,
+) -> None:
     logger = logging.getLogger()
     logger.setLevel(log_level_primary)
     for handler in list(logger.handlers):

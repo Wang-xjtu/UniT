@@ -25,18 +25,12 @@ class OmniObject3D(BaseDataset):
         common_conf,
         split: str = "train",
         root_dir: str | None = None,
-        min_num_images: int = 24,
         len_train: int = 100000,
         len_test: int = 10000,
     ):
-        """
-        Args:
-            common_conf: Configuration object with common settings.
-            split (str): Dataset split, either 'train' or 'test'.
-            root_dir (str): Root of the prepared dataset.
-            min_num_images (int): Minimum number of images per sequence.
-            len_train (int): Sampling weight in the training mixture.
-            len_test (int): Length of the test dataset.
+        """Prepared rgb/depth/cam sequences with a root scale.json.
+
+        Convert stored depth and pose translation to meters with the scene scale.
         """
         super().__init__(common_conf=common_conf)
         if root_dir is None:
@@ -48,7 +42,6 @@ class OmniObject3D(BaseDataset):
         self.allow_duplicate_img = common_conf.allow_duplicate_img
 
         self.root_dir = root_dir
-        self.min_num_images = min_num_images
 
         if split == "train":
             self.len_train = len_train
@@ -60,7 +53,7 @@ class OmniObject3D(BaseDataset):
         with open(os.path.join(self.root_dir, "scale.json"), "r") as f:
             self.scales = json.load(f)
 
-        # Load or generate sequence list
+        # Read a prepared index, or enumerate existing sequences.
         txt_path = osp.join(self.root_dir, "sequence_list.txt")
         if osp.exists(txt_path):
             with open(txt_path, "r") as f:
@@ -76,6 +69,11 @@ class OmniObject3D(BaseDataset):
                 and (scenes in self.scales)
             ]
             sequence_list = sorted(sequence_list)
+
+        if not sequence_list or not any(sequence_list):
+            raise ValueError(
+                f"{type(self).__name__}: no prepared sequences found in {self.root_dir}"
+            )
 
         self.sequence_list = sequence_list
         self.sequence_list_len = len(self.sequence_list)
@@ -105,7 +103,13 @@ class OmniObject3D(BaseDataset):
         image_names, num_images = get_metadata(seq_dir)
         scene_scale = self.scales[seq_name.split("/")[-1]]
 
-        # data sampling
+        # Sample frame indices before drawing their causal group size.
+        if num_images < 1:
+            raise ValueError(
+                f"{type(self).__name__}: no prepared frames in sequence "
+                f"{seq_name!r} under {self.root_dir}"
+            )
+
         if ids is None:
             ids = np.random.choice(
                 num_images, img_per_seq, replace=self.allow_duplicate_img
@@ -121,9 +125,8 @@ class OmniObject3D(BaseDataset):
         wor_points = []
         point_masks = []
         ray2depth1s = []
-        original_sizes = []
 
-        # background for this squence
+        # Use one sampled background color throughout the sequence.
         bg_color = np.random.randint(0, 256, size=(1, 1, 3), dtype=np.uint8)
 
         for image_idx in ids:
@@ -148,9 +151,12 @@ class OmniObject3D(BaseDataset):
                 )
                 image = image.clip(0, 255).astype(np.uint8)
 
-            assert (
-                image.shape[:2] == depth_map.shape
-            ), f"Image and depth shape mismatch: {image.shape[:2]} vs {depth_map.shape}"
+            if image.shape[:2] != depth_map.shape:
+                raise ValueError(
+                    f"{type(self).__name__}: RGB/depth shape mismatch in "
+                    f"sequence {seq_name!r}, frame {image_idx}: "
+                    f"{image.shape[:2]} vs {depth_map.shape} ({image_filepath})"
+                )
 
             original_size = np.array(image.shape[:2])
 
@@ -159,7 +165,7 @@ class OmniObject3D(BaseDataset):
             camera_params = np.load(camera_filepath)
             pose = camera_params["pose"].astype(np.float32)
             pose[:3, 3] = pose[:3, 3] / scene_scale / 1000.0
-            # convert from camtoworld to camfromworld
+            # Convert the prepared camera-to-world pose to OpenCV world-to-camera.
             extri_opencv = closed_form_inverse_se3(pose[None])[0]
             extri_opencv = extri_opencv[:3]
 
@@ -182,10 +188,12 @@ class OmniObject3D(BaseDataset):
             )
 
             if (image.shape[:2] != target_image_shape).any():
-                logging.error(
-                    f"Wrong shape for {seq_name}: expected {target_image_shape}, got {image.shape[:2]}"
+                raise ValueError(
+                    f"{type(self).__name__}: processed frame shape mismatch in "
+                    f"sequence {seq_name!r}, frame {image_idx}: expected "
+                    f"{tuple(target_image_shape)}, got {image.shape[:2]} "
+                    f"({image_filepath})"
                 )
-                continue
 
             images.append(image)
             cam_points.append(cam_coords_points)
@@ -193,21 +201,18 @@ class OmniObject3D(BaseDataset):
             wor_points.append(wor_coords_points)
             point_masks.append(point_mask)
             ray2depth1s.append(ray2depth1)
-            original_sizes.append(original_size)
 
         set_name = "OmniObject3D"
         batch = {
             "seq_name": set_name + "_" + seq_name,
             "ids": ids,
             "group_num": group_num,
-            "frame_num": len(extrinsics),
             "images": images,
             "extrinsics": extrinsics,
             "cam_points": cam_points,
             "wor_points": wor_points,
             "point_masks": point_masks,
             "ray2depth1s": ray2depth1s,
-            "original_sizes": original_sizes,
             "is_synthetic": True,
         }
         return batch
