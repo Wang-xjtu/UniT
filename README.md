@@ -24,6 +24,7 @@ Xinhu Zheng · Meng Yang · Gang Hua
 
 ## News
 
+- **2026-12-08:** [Training code](TRAINING.md) added. Dataset preprocessing scripts will follow.
 - **2026-11-30:** [VGGT-Long-style framework integration](LONG.md) released.
 - **2026-11-18:** Inference code and pretrained weights released.
 - **2026-05-21:** Paper, project page, and Hugging Face demo released.
@@ -158,7 +159,8 @@ See [TRAINING.md](TRAINING.md) for data setup, training, fine-tuning, and resumi
 
 - [x] Inference code
 - [x] VGGT-Long-style framework integration
-- [ ] Training code
+- [x] Training code
+- [ ] Dataset preprocessing scripts
 - [ ] Evaluation protocol
 
 ## Citation
