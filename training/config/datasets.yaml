@@ -1,0 +1,144 @@
+# Root of the prepared datasets; no downloads or conversions run during training.
+data_root: ${oc.env:UNIT_DATA_ROOT}
+
+data:
+  train:
+    _target_: training.data.dynamic_dataloader.DynamicTorchDataset
+    num_workers: ${num_workers}
+    max_img_per_gpu: ${max_img_per_gpu}
+    seed: ${seed_value}
+    shuffle: true
+    pin_memory: false
+    common_config:
+      fix_img_num: -1
+      fix_aspect_ratio: 1.0
+      training: true
+      inside_random: true
+      img_size: ${img_size}
+      patch_size: ${patch_size}
+      rescale: true
+      rescale_aug: true
+      landscape_check: false
+      get_nearby: true
+      img_nums: ${img_nums}
+      allow_duplicate_img: true
+      augs:
+        cojitter: true
+        cojitter_ratio: 0.3
+        scales: [0.8, 1.2]
+        aspects: [0.33, 1.0]
+        color_jitter:
+          brightness: 0.5
+          contrast: 0.5
+          saturation: 0.5
+          hue: 0.1
+          p: 0.9
+        gray_scale: true
+        gau_blur: false
+    dataset:
+      _target_: training.data.composed_dataset.ComposedDataset
+      # len_train sets each dataset's probability in the 658,700-sample mixture.
+      dataset_configs:
+        - _target_: training.data.datasets.vkitti.VKittiDataset
+          split: train
+          root_dir: ${data_root}/vkitti
+          expand_ratio: 8
+          len_train: 11000
+        - _target_: training.data.datasets.highres_arkitscenes.HighRes_ARKitScenesDataset
+          split: train
+          root_dir: ${data_root}/processed_ARKitScenes/highres_raw
+          expand_ratio: 4
+          len_train: 20000
+        - _target_: training.data.datasets.dynamic_replica.Dynamic_ReplicaDataset
+          split: train
+          root_dir: ${data_root}/processed_Dynamic_replica
+          expand_ratio: 16
+          len_train: 41000
+        - _target_: training.data.datasets.mapfree.MapFreeDataset
+          split: train
+          root_dir: ${data_root}/processed_MapFree
+          expand_ratio: 24
+          len_train: 41000
+        - _target_: training.data.datasets.pointodyssey.PointOdysseyDataset
+          split: train
+          root_dir: ${data_root}/processed_PointOdyssey
+          expand_ratio: 4
+          len_train: 20000
+        - _target_: training.data.datasets.tartanair.TartanairDataset
+          split: train
+          root_dir: ${data_root}/processed_Tartanair
+          expand_ratio: 16
+          len_train: 48000
+        - _target_: training.data.datasets.waymo.WaymoDataset
+          split: train
+          root_dir: ${data_root}/processed_Waymo
+          expand_ratio: 8
+          len_train: 52000
+        - _target_: training.data.datasets.wildrgbd.WildRGBDDataset
+          split: train
+          root_dir: ${data_root}/processed_Wildrgbd
+          len_train: 46000
+        - _target_: training.data.datasets.scannetpp.ScanNetPPDataset
+          split: train
+          root_dir: ${data_root}/Scannet++
+          expand_ratio: 6
+          len_train: 54000
+        - _target_: training.data.datasets.hypersim.HyperSimDataset
+          split: train
+          root_dir: ${data_root}/processed_Hypersim
+          expand_ratio: 4
+          len_train: 38000
+        - _target_: training.data.datasets.omniobject3d.OmniObject3D
+          split: train
+          root_dir: ${data_root}/processed_omniobject3d
+          len_train: 22000
+        - _target_: training.data.datasets.mvs_synth.MVS_SynthDataset
+          split: train
+          root_dir: ${data_root}/processed_MVS_Synth
+          expand_ratio: 4
+          len_train: 24000
+        - _target_: training.data.datasets.spring.SpringDataset
+          split: train
+          root_dir: ${data_root}/processed_spring
+          expand_ratio: 16
+          len_train: 4200
+        - _target_: training.data.datasets.scannet.ScanNetDataset
+          split: train
+          root_dir: ${data_root}/processed_Scannet
+          expand_ratio: 16
+          len_train: 39000
+        - _target_: training.data.datasets.matterport3d.Matterport3DDataset
+          split: train
+          root_dir: ${data_root}/processed_mp3d
+          len_train: 29000
+        - _target_: training.data.datasets.unrealstereo4k.UnrealStereo4KDataset
+          split: train
+          root_dir: ${data_root}/processed_UnrealStereo4K
+          expand_ratio: 4
+          len_train: 6500
+        - _target_: training.data.datasets.paralleldomain4d.ParallelDomain4DDataset
+          split: train
+          root_dir: ${data_root}/processed_ParallelDomain-4D
+          expand_ratio: 12
+          len_train: 53000
+        - _target_: training.data.datasets.gta_sfm.GTA_SfMDataset
+          split: train
+          root_dir: ${data_root}/processed_gta_sfm
+          expand_ratio: 8
+          len_train: 32000
+        - _target_: training.data.datasets.matrixcity.MatrixCityDataset
+          split: train
+          root_dir: ${data_root}/processed_matrixcity
+          expand_ratio: 4
+          len_train: 26000
+        - _target_: training.data.datasets.humman.HuMManDataset
+          split: train
+          root_dir: ${data_root}/processed_humman
+          expand_ratio: 8
+          len_train: 20000
+        - _target_: training.data.datasets.midair.MidAirDataset
+          split: train
+          root_dir: ${data_root}/processed_midair
+          expand_ratio: 16
+          len_train: 32000
+  val: null

@@ -11,7 +11,7 @@ Xinhu Zheng · Meng Yang · Gang Hua
 [![Project Page](https://img.shields.io/badge/Project-Page-2563eb)](https://omega-hkustgz.github.io/projects/unit/)
 [![Hugging Face Demo](https://img.shields.io/badge/Hugging%20Face-Demo-ffcc4d)](https://huggingface.co/spaces/EnceladusH/UniT)
 
-[Usage](#usage) · [Input](#input) · [Output](#output) · [Visualization](#visualization) · [Long sequences](LONG.md)
+[Usage](#usage) · [Input](#input) · [Output](#output) · [Visualization](#visualization) · [Long sequences](LONG.md) · [Training](TRAINING.md)
 
 </div>
 
@@ -72,6 +72,8 @@ predictions = model.predict(inputs, group_size=2, queue_capacity=8)
 In cached modes, `queue_capacity` defaults to the number of input frames. Use a smaller value to cap the history, with enough room for a full group.
 
 For long-sequence reconstruction with overlapping chunks, see [UniT Long](LONG.md).
+
+For training and fine-tuning, see [Training UniT](TRAINING.md).
 
 ## Input
 

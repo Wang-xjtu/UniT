@@ -6,6 +6,7 @@ checkpoints/
 *.safetensors
 *.onnx
 outputs/
+/datasets/
 **/points/
 **/*_sky_masks/
 *.ply
