@@ -345,16 +345,17 @@ def adjust_intrinsic_matrix_rot90(intri_opencv, image_width, image_height, clock
     )
 
     new_intri_opencv = np.eye(3)
+    # Pixel centers use zero-based indices, matching transpose/flip and unprojection.
     if clockwise:
         new_intri_opencv[0, 0] = fy
         new_intri_opencv[1, 1] = fx
-        new_intri_opencv[0, 2] = image_height - cy
+        new_intri_opencv[0, 2] = image_height - 1 - cy
         new_intri_opencv[1, 2] = cx
     else:
         new_intri_opencv[0, 0] = fy
         new_intri_opencv[1, 1] = fx
         new_intri_opencv[0, 2] = cy
-        new_intri_opencv[1, 2] = image_width - cx
+        new_intri_opencv[1, 2] = image_width - 1 - cx
 
     return new_intri_opencv
 
