@@ -19,6 +19,17 @@ if TYPE_CHECKING:
     from torch import Tensor
 
 
+def _check_graph_dependencies() -> None:
+    """Check loop-optimization dependencies before reconstructing any chunks."""
+    try:
+        import pypose  # noqa: F401
+        from scipy.spatial.transform import Rotation  # noqa: F401
+        from scipy.sparse import coo_matrix  # noqa: F401
+        from scipy.sparse.linalg import MatrixRankWarning, spsolve  # noqa: F401
+    except ImportError as error:
+        raise ImportError("Long graph optimization requires: pip install -e '.[long]'") from error
+
+
 def _validated_transform(transform: Sim3) -> Sim3:
     scale, rotation, translation = transform
     rotation = np.asarray(rotation, dtype=np.float64)

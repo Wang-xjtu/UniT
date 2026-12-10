@@ -311,6 +311,10 @@ def iter_long_predictions(
         if not cache_dir.is_dir():
             raise FileNotFoundError(f"Cache parent directory does not exist: {cache_dir}")
     original_size, processed_size = _validate_image_sizes(paths, target_size)
+    if windows:
+        from unit.inference._long_graph import _check_graph_dependencies
+
+        _check_graph_dependencies()
 
     with TemporaryDirectory(prefix="unit-long-", dir=cache_dir) as temporary:
         directory = Path(temporary)

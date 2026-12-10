@@ -24,7 +24,8 @@ Xinhu Zheng · Meng Yang · Gang Hua
 
 ## News
 
-- **2026-12-08:** [Training code](TRAINING.md) added. Dataset preprocessing scripts will follow.
+- **2026-12-10:** [Dataset preprocessing scripts](DATA_PREPARATION.md) released.
+- **2026-12-08:** [Training code](TRAINING.md) added.
 - **2026-11-30:** [VGGT-Long-style framework integration](LONG.md) released.
 - **2026-11-18:** Inference code and pretrained weights released.
 - **2026-05-21:** Paper, project page, and Hugging Face demo released.
@@ -151,7 +152,7 @@ Run `python demo_viser.py --help` for more options.
 
 ## Training
 
-See [TRAINING.md](TRAINING.md) for data setup, training, fine-tuning, and resuming.
+Prepare the datasets with [DATA_PREPARATION.md](DATA_PREPARATION.md), then follow [TRAINING.md](TRAINING.md) to train, fine-tune, or resume UniT.
 
 ---
 
@@ -160,7 +161,7 @@ See [TRAINING.md](TRAINING.md) for data setup, training, fine-tuning, and resumi
 - [x] Inference code
 - [x] VGGT-Long-style framework integration
 - [x] Training code
-- [ ] Dataset preprocessing scripts
+- [x] Dataset preprocessing scripts
 - [ ] Evaluation protocol
 
 ## Citation

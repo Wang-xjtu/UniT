@@ -13,13 +13,9 @@ import json
 import numpy as np
 
 from training.data.dataset_util import read_image_cv2, threshold_depth_map
-from unit.utils.geometry import closed_form_inverse_se3
 from training.data.base_dataset import BaseDataset
 
 INVALID = ["0003", "0004"]
-R_conv = np.array([[0, 1, 0, 0], [1, 0, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]).astype(
-    np.float32
-)
 
 
 class UnrealStereo4KDataset(BaseDataset):
@@ -36,7 +32,7 @@ class UnrealStereo4KDataset(BaseDataset):
     ):
         """Prepared *_rgb.png, *_depth.npy and per-frame camera NPZ files.
 
-        Convert the prepared world axes before inverting camera-to-world poses.
+        Depth is in meters; extrinsics already use OpenCV world-to-camera coordinates.
         """
         super().__init__(common_conf=common_conf)
         if root_dir is None:
@@ -156,11 +152,7 @@ class UnrealStereo4KDataset(BaseDataset):
             # Process camera matrices
             camera_filepath = osp.join(seq_dir, basename + ".npz")
             camera_params = np.load(camera_filepath)
-            pose = camera_params["cam2world"].astype(np.float32)
-            pose = R_conv @ pose
-            # Convert the prepared camera-to-world pose to OpenCV world-to-camera.
-            extri_opencv = closed_form_inverse_se3(pose[None])[0]
-            extri_opencv = extri_opencv[:3]
+            extri_opencv = camera_params["extrinsics"]
 
             intri_opencv = camera_params["intrinsics"].astype(np.float32)
 

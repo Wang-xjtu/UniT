@@ -30,7 +30,7 @@ class ScanNetPPDataset(BaseDataset):
     ):
         """Prepared undistorted DSLR images/depths and Nerfstudio metadata.
 
-        Depth PNGs store millimeters; prepared poses require axis conversion.
+        Depth PNGs store millimeters; each frame includes OpenCV world-to-camera extrinsics.
         """
         super().__init__(common_conf=common_conf)
         if root_dir is None:
@@ -104,7 +104,7 @@ class ScanNetPPDataset(BaseDataset):
             data = json.load(f)
             frames = data["frames"]
             image_names = [fr["file_path"][:-4] for fr in frames]
-            trajectories = [fr["transform_matrix"] for fr in frames]
+            prepared_extrinsics = [fr["extrinsics"] for fr in frames]
             K = np.array(
                 [
                     [float(data["fl_x"]), 0.0, float(data["cx"])],
@@ -175,11 +175,8 @@ class ScanNetPPDataset(BaseDataset):
 
             original_size = np.array(image.shape[:2])
 
-            # Process camera matrices
-            pose = np.array(trajectories[image_idx], dtype=np.float32)
-            # Convert the prepared camera-to-world pose to OpenCV world-to-camera.
-            extri_opencv = c2w_ns_to_w2c_colmap(pose)
-            extri_opencv = extri_opencv[:3]
+            # Source-specific camera-axis conversion was completed during preprocessing.
+            extri_opencv = np.array(prepared_extrinsics[image_idx], dtype=np.float32)
 
             (
                 image,
@@ -226,15 +223,3 @@ class ScanNetPPDataset(BaseDataset):
             "is_synthetic": False,
         }
         return batch
-
-
-def c2w_ns_to_w2c_colmap(c2w_ns: np.ndarray) -> np.ndarray:
-    """Convert prepared Nerfstudio camera-to-world poses to COLMAP world-to-camera."""
-    M = c2w_ns.copy()
-    # Undo the axis changes used when preparing the camera poses.
-    M[2, :] *= -1
-    M = M[np.array([1, 0, 2, 3]), :]
-    M[0:3, 1:3] *= -1
-    # Invert the restored camera-to-world pose.
-    w2c = np.linalg.inv(M)
-    return w2c

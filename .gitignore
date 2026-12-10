@@ -23,7 +23,6 @@ examples/HKUST_INTR/*
 !examples/HKUST_INTR/images/
 
 # Local tools, caches and build products.
-.codex
 .vscode/
 .idea/
 __pycache__/
@@ -32,5 +31,4 @@ __pycache__/
 build/
 dist/
 .venv/
-.pytest_cache/
 .DS_Store

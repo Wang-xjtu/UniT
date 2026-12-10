@@ -1,0 +1,6 @@
+# Use a separate Python 3.10 environment for the TensorFlow-based Waymo SDK.
+# Run the converter from the checkout; do not install UniT in this environment.
+waymo-open-dataset-tf-2-12-0==1.6.4
+opencv-python==4.8.1.78
+h5py==3.8.0
+tqdm>=4.66,<5

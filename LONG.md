@@ -19,7 +19,7 @@ Change `--images` to use another sequence. For local weights, add `--checkpoint 
 
 ### Installation
 
-From the repository root, using Python 3.11:
+From the repository root, add the Long dependencies to your Python 3.11 environment:
 
 ```bash
 python -m pip install -e '.[long]'

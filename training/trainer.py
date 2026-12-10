@@ -84,10 +84,16 @@ class Trainer:
             ("limit_train_batches", limit_train_batches),
             ("limit_val_batches", limit_val_batches),
         ):
-            if limit is not None and (
-                isinstance(limit, bool) or not isinstance(limit, int) or limit < 1
-            ):
-                raise ValueError(f"{name} must be a positive integer or null")
+            if limit is None:
+                if name == "limit_train_batches" and mode == "train":
+                    # Dynamic batches have no fixed full-epoch length.
+                    raise ValueError(
+                        "Set limit_train_batches to a positive integer; "
+                        "dynamic training requires an explicit number of updates per epoch"
+                    )
+                continue
+            if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+                raise ValueError(f"{name} must be a positive integer")
         self.data_conf = data
         self.model_conf = model
         self.loss_conf = loss

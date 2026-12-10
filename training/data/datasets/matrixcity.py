@@ -32,7 +32,7 @@ class MatrixCityDataset(BaseDataset):
     ):
         """Prepared img/depth PNGs and cam/*.npz sequences.
 
-        Depth PNGs store centimeters; prepared Nerfstudio poses require axis conversion.
+        Depth PNGs store centimeters; camera files contain OpenCV world-to-camera extrinsics.
         """
         super().__init__(common_conf=common_conf)
         if root_dir is None:
@@ -160,11 +160,7 @@ class MatrixCityDataset(BaseDataset):
             # Process camera matrices
             camera_filepath = osp.join(seq_dir, "cam", basename + ".npz")
             camera_params = np.load(camera_filepath)
-            pose = camera_params["pose"].astype(np.float32)
-
-            # Convert the prepared camera-to-world pose to OpenCV world-to-camera.
-            extri_opencv = c2w_ns_to_w2c_colmap(pose)
-            extri_opencv = extri_opencv[:3]
+            extri_opencv = camera_params["extrinsics"].astype(np.float32)
 
             intri_opencv = camera_params["K"].astype(np.float32)
 
@@ -231,15 +227,3 @@ def get_metadata(seq_dir):
         }
 
     return metadata["image_names"], metadata["num_images"]
-
-
-def c2w_ns_to_w2c_colmap(c2w_ns: np.ndarray) -> np.ndarray:
-    """Convert prepared Nerfstudio camera-to-world poses to COLMAP world-to-camera."""
-    M = c2w_ns.copy()
-    # Undo the axis changes used when preparing the camera poses.
-    M[2, :] *= -1
-    M = M[np.array([1, 0, 2, 3]), :]
-    M[0:3, 1:3] *= -1
-    # Invert the restored camera-to-world pose.
-    w2c = np.linalg.inv(M)
-    return w2c

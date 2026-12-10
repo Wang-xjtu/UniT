@@ -6,7 +6,7 @@ Train or fine-tune the same `unit.UniT` model used for inference.
 
 ## Installation
 
-From the repository root, using Python 3.11:
+From the repository root, add the training dependencies to your Python 3.11 environment:
 
 ```bash
 python -m pip install -e '.[train]'
@@ -14,9 +14,7 @@ python -m pip install -e '.[train]'
 
 ## Data
 
-The loaders expect **prepared datasets**. Download and preprocessing tools will be provided separately.
-
-Set the dataset root:
+Prepare the datasets with [DATA_PREPARATION.md](DATA_PREPARATION.md), then set their parent directory:
 
 ```bash
 export UNIT_DATA_ROOT=/path/to/prepared_datasets
@@ -37,7 +35,7 @@ The default dataset mixture follows the paper. Adjust paths or select your datas
 
 ### Coordinate convention
 
-Training uses the **OpenCV camera convention**. Each loader converts its source data as needed:
+Training uses the **OpenCV camera convention**. Preprocessing resolves dataset-specific camera axes; loaders return the following quantities:
 
 | Quantity | Convention |
 | --- | --- |
@@ -46,7 +44,7 @@ Training uses the **OpenCV camera convention**. Each loader converts its source 
 | Intrinsics | Pinhole camera matrix in RGB image pixels |
 | Extrinsics | `3×4` world-to-camera matrix; translation in meters |
 
-When adding a dataset, convert its units, camera axes, and pose direction in the loader before shared preprocessing. Resize, crop, and rotation must update the images and geometry together. Training then expresses poses and common-frame points relative to the first sampled camera without changing their metric scale.
+When adding a dataset, resolve its units, camera axes, and pose convention in preprocessing; its loader should return the quantities above. Resize, crop, and rotation must update the images and geometry together. Training then expresses poses and common-frame points relative to the first sampled camera without changing their metric scale.
 
 ## Training
 
