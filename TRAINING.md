@@ -31,7 +31,7 @@ prepared_datasets/
 └── processed_midair/
 ```
 
-The default dataset mixture follows the paper. Adjust paths or select your datasets in `training/config/datasets.yaml`. Each [loader](training/data/datasets) defines the expected files; training does not write to the data directories.
+The default dataset mixture follows the paper. Adjust paths or select your datasets in `training/config/datasets.yaml`. If you use a smaller subset, lower `limit_train_batches` so every GPU has enough batches to finish each epoch. Each [loader](training/data/datasets) defines the expected files; training does not write to the data directories.
 
 ### Coordinate convention
 

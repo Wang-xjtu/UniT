@@ -2,7 +2,9 @@
 
 Preprocessing scripts for [UniT training](TRAINING.md). Links are provided for reference; other releases or mirrors may need changes to the scripts.
 
-Run from the repository root:
+Use the [preprocessing requirements](datasets_preprocess/requirements.txt) in your UniT training environment. Waymo uses a [separate environment](#waymo).
+
+From the repository root, set the output directory.
 
 ```bash
 export UNIT_DATA_ROOT=/path/to/prepared_datasets
@@ -91,7 +93,7 @@ python -m datasets_preprocess.preprocess_wildrgbd \
 
 ### [ScanNet++](https://scannetpp.mlsg.cit.tum.de/scannetpp/documentation)
 
-Use [undistorted DSLR images](https://github.com/scannetpp/scannetpp/blob/main/dslr/undistort.py) and include `scans/mesh_aligned_0.05.ply` for each scene.
+Install `open3d==0.19.0` for mesh rendering. Use [undistorted DSLR images](https://github.com/scannetpp/scannetpp/blob/main/dslr/undistort.py) and include `scans/mesh_aligned_0.05.ply` for each scene.
 
 ```bash
 python -m datasets_preprocess.preprocess_scannetpp \

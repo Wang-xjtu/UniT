@@ -271,6 +271,8 @@ class Trainer:
             "optimizer_steps", self.steps["train"] // self.accum_steps
         )
         self.ckpt_time_elapsed = checkpoint.get("time_elapsed", 0.0)
+        if self.train_dataset is not None and "aspect_ratio_rng_state" in checkpoint:
+            self.train_dataset.batch_sampler.rng.setstate(checkpoint["aspect_ratio_rng_state"])
         if self.optim_conf.amp.enabled and "scaler" in checkpoint:
             self.scaler.load_state_dict(checkpoint["scaler"])
         logging.info(
@@ -289,6 +291,9 @@ class Trainer:
             time_elapsed=self.time_elapsed_meter.val,
             optimizer=states[0] if len(states) == 1 else states,
         )
+        # The aspect ratio sampler has its own RNG that continues across epochs.
+        if self.train_dataset is not None:
+            content["aspect_ratio_rng_state"] = self.train_dataset.batch_sampler.rng.getstate()
         if self.optim_conf.amp.enabled:
             content["scaler"] = self.scaler.state_dict()
         model = (

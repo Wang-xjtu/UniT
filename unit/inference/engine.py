@@ -170,8 +170,10 @@ def run_inference(
     dtype = parameter.dtype if parameter is not None else images.dtype
     observed_reference = None
     if batch.get("extrinsic") is not None:
-        first_pose = batch["extrinsic"][:, :1].to(device=device, dtype=dtype)
-        observed_reference = closed_form_inverse_se3(to_hmat(first_pose)[:, 0])
+        # Preserve small relative translations even when the world origin is far away.
+        with torch.autocast(device_type=device.type, enabled=False):
+            first_pose = batch["extrinsic"][:, :1].to(device=device, dtype=torch.float32)
+            observed_reference = closed_form_inverse_se3(to_hmat(first_pose)[:, 0])
         del first_pose
     inference_finished = False
     try:
@@ -189,10 +191,13 @@ def run_inference(
         while start < frames:
             end = min(start + schedule.group_at(step), frames)
             group = {
-                name: value[:, start:end].to(device=device, dtype=dtype)
+                name: value[:, start:end].to(
+                    device=device, dtype=torch.float32 if name == "extrinsic" else dtype,
+                )
                 for name, value in batch.items() if value is not None
             }
-            ray_depth, extrinsics = _encode_group_observations(group, observed_reference)
+            with torch.autocast(device_type=device.type, enabled=False):
+                ray_depth, extrinsics = _encode_group_observations(group, observed_reference)
             predictions = model(
                 images=group["images"], ray_depth=ray_depth,
                 extrinsics=extrinsics, group_size=end - start,

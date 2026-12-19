@@ -11,7 +11,7 @@ Xinhu Zheng · Meng Yang · Gang Hua
 [![Project Page](https://img.shields.io/badge/Project-Page-2563eb)](https://omega-hkustgz.github.io/projects/unit/)
 [![Hugging Face Demo](https://img.shields.io/badge/Hugging%20Face-Demo-ffcc4d)](https://huggingface.co/spaces/EnceladusH/UniT)
 
-[Usage](#usage) · [Input](#input) · [Output](#output) · [Visualization](#visualization) · [Long sequences](LONG.md) · [Training](#training)
+[Usage](#usage) · [Input](#input) · [Output](#output) · [Visualization](#visualization) · [Long sequences](LONG.md) · [Training](#training) · [Evaluation](#evaluation)
 
 </div>
 
@@ -20,10 +20,11 @@ Xinhu Zheng · Meng Yang · Gang Hua
 - **Any view configuration:** online, multi-view streaming, and offline inference from one or more views.
 - **Flexible modality combinations:** RGB images with optional depth maps and camera parameters.
 - **Metric-scale perception:** 3D geometry predicted in meters.
-- **Long-horizon scalability:** long-sequence inference with bounded memory cost.
+- **Long-horizon scalability:** streaming inference with a configurable KV cache.
 
 ## News
 
+- **2026-12-19:** [Evaluation code](EVALUATION.md) released for UniT and UniT Long.
 - **2026-12-10:** [Dataset preprocessing scripts](DATA_PREPARATION.md) released.
 - **2026-12-08:** [Training code](TRAINING.md) added.
 - **2026-11-30:** [VGGT-Long-style framework integration](LONG.md) released.
@@ -67,11 +68,11 @@ python -m pip install -e .
 | Hybrid | `group_size=G, hybrid=True` | Process up to G frames first, then one at a time |
 
 ```python
-# For example, binocular streaming with an 8-frame cache queue 
+# Process two frames at a time and keep up to eight frames in the cache.
 predictions = model.predict(inputs, group_size=2, queue_capacity=8)
 ```
 
-In cached modes, `queue_capacity` defaults to the number of input frames. Use a smaller value to cap the history, with enough room for a full group.
+In cached modes, `queue_capacity` defaults to the number of input frames. Set a fixed capacity to bound GPU cache memory. It must fit a full group. The returned predictions still occupy CPU memory proportional to the sequence length.
 
 For long-sequence reconstruction with overlapping chunks, see [UniT Long](LONG.md).
 
@@ -154,6 +155,10 @@ Run `python demo_viser.py --help` for more options.
 
 Prepare the datasets with [DATA_PREPARATION.md](DATA_PREPARATION.md), then follow [TRAINING.md](TRAINING.md) to train, fine-tune, or resume UniT.
 
+## Evaluation
+
+Install the evaluation dependencies with `python -m pip install -e '.[eval]'`. See [EVALUATION.md](EVALUATION.md) for datasets, commands and metrics for UniT and UniT Long.
+
 ---
 
 ## TODO
@@ -162,7 +167,7 @@ Prepare the datasets with [DATA_PREPARATION.md](DATA_PREPARATION.md), then follo
 - [x] VGGT-Long-style framework integration
 - [x] Training code
 - [x] Dataset preprocessing scripts
-- [ ] Evaluation protocol
+- [x] Evaluation protocol
 
 ## Citation
 
@@ -170,7 +175,7 @@ BibTeX for the arXiv preprint:
 
 ```bibtex
 @misc{wang2026unit,
-  title={UniT: Unified Geometry Learning with Group Autoregressive Transformer},
+  title={UniT: Unified Geometry Learning with Group Causal Transformer},
   author={Haotian Wang and Yusong Huang and Zhaonian Kuang and Hongliang Lu and Xinhu Zheng and Meng Yang and Gang Hua},
   year={2026},
   eprint={2605.21131},

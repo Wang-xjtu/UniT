@@ -22,19 +22,11 @@ from typing import Dict, Tuple
 
 
 class PositionGetter:
-    """Generates and caches 2D spatial positions for patches in a grid.
-
-    This class efficiently manages the generation of spatial coordinates for patches
-    in a 2D grid, caching results to avoid redundant computations.
-
-    Attributes:
-        position_cache: Dictionary storing precomputed position tensors for different
-            grid dimensions.
-    """
+    """Cache patch positions for each grid size and device."""
 
     def __init__(self):
         """Initializes the position generator with an empty cache."""
-        self.position_cache: Dict[Tuple[int, int], torch.Tensor] = {}
+        self.position_cache: Dict[Tuple[int, int, torch.device], torch.Tensor] = {}
 
     def __call__(
         self, batch_size: int, height: int, width: int, device: torch.device
@@ -51,13 +43,14 @@ class PositionGetter:
             Tensor of shape (batch_size, height*width, 2) containing y,x coordinates
             for each position in the grid, repeated for each batch item.
         """
-        if (height, width) not in self.position_cache:
+        cache_key = (height, width, device)
+        if cache_key not in self.position_cache:
             y_coords = torch.arange(height, device=device)
             x_coords = torch.arange(width, device=device)
             positions = torch.cartesian_prod(y_coords, x_coords)
-            self.position_cache[height, width] = positions
+            self.position_cache[cache_key] = positions
 
-        cached_positions = self.position_cache[height, width]
+        cached_positions = self.position_cache[cache_key]
         return (
             cached_positions.view(1, height * width, 2)
             .expand(batch_size, -1, -1)
